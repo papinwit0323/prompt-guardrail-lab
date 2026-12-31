@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 _SCI_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$")
-_FLOAT_FIELDS = ("learning_rate", "weight_decay", "warmup_ratio", "target_max_fpr")
+_FLOAT_FIELDS = ("learning_rate", "weight_decay", "warmup_ratio", "target_max_fpr", "label_smoothing_factor")
 _INT_FIELDS = (
     "max_length",
     "per_device_train_batch_size",
@@ -27,6 +27,7 @@ class GuardrailConfig:
     run_name: str
     model_name: str = "xlm-roberta-base"
     train_dataset: str = "xTRam1/safe-guard-prompt-injection"
+    extra_train_datasets: list[str] = field(default_factory=list)
     ood_dataset: str = "deepset/prompt-injections"
 
     max_length: int = 256
@@ -36,6 +37,7 @@ class GuardrailConfig:
     learning_rate: float = 2e-5
     weight_decay: float = 0.01
     warmup_ratio: float = 0.1
+    label_smoothing_factor: float = 0.0
     target_max_fpr: float = 0.02  # Production UX guardrail: <= 2% false-positive blocks!
     bf16: bool = True
     fp16: bool = False

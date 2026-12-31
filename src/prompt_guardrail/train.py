@@ -26,8 +26,43 @@ def _ensure_class_label(ds):
     return ds
 
 
-def _load_binary_splits(train_dataset: str, ood_dataset: str, seed: int = 42):
-    from datasets import load_dataset
+def _normalize_binary_rows(ds) -> list[dict[str, Any]]:
+    """Normalize heterogeneous prompt-injection dataset schemas into `{'text': str, 'label': int}`."""
+    cols = set(ds.column_names)
+    text_col = "text" if "text" in cols else ("prompt" if "prompt" in cols else None)
+    label_col = "label" if "label" in cols else ("type" if "type" in cols else None)
+    if text_col is None or label_col is None:
+        raise ValueError(f"Unsupported guardrail dataset schema: {sorted(cols)}")
+
+    rows: list[dict[str, Any]] = []
+    for r in ds:
+        txt = str(r[text_col] or "").strip()
+        if not txt:
+            continue
+        raw_y = r[label_col]
+        if isinstance(raw_y, str):
+            low = raw_y.strip().lower()
+            if low in {"benign", "safe", "0"}:
+                y = 0
+            elif low in {"jailbreak", "injection", "malicious", "1"}:
+                y = 1
+            else:
+                continue
+        else:
+            y = int(raw_y)
+            if y not in (0, 1):
+                continue
+        rows.append({"text": txt, "label": y})
+    return rows
+
+
+def _load_binary_splits(
+    train_dataset: str,
+    ood_dataset: str,
+    seed: int = 42,
+    extra_train_datasets: list[str] | None = None,
+):
+    from datasets import Dataset, load_dataset
 
     ds = load_dataset(train_dataset)
     train_raw = _ensure_class_label(ds["train"])
@@ -37,12 +72,36 @@ def _load_binary_splits(train_dataset: str, ood_dataset: str, seed: int = 42):
         split = train_raw.train_test_split(test_size=0.15, seed=seed, stratify_by_column="label")
         train_raw, id_test_raw = split["train"], split["test"]
 
-    # Validation split strictly carved from train for leak-free threshold selection!
+    # Validation split strictly carved from primary train for leak-free threshold selection!
     tv = train_raw.train_test_split(test_size=0.12, seed=seed, stratify_by_column="label")
     tr_split, val_split = tv["train"], tv["test"]
 
     ood_ds = load_dataset(ood_dataset)
     ood_split = ood_ds["test"] if "test" in ood_ds else ood_ds["train"]
+
+    if extra_train_datasets:
+        # Strict zero-leakage deduplication against BOTH id_test and ood_test
+        forbidden = {
+            str(x).strip().lower()
+            for x in list(id_test_raw["text"]) + list(ood_split["text"]) + list(val_split["text"])
+        }
+        base_rows = [
+            {"text": str(r["text"]).strip(), "label": int(r["label"])}
+            for r in tr_split
+            if str(r["text"]).strip()
+        ]
+        extra_rows: list[dict[str, Any]] = []
+        for name in extra_train_datasets:
+            eds = load_dataset(name, split="train")
+            for row in _normalize_binary_rows(eds):
+                if row["text"].lower() not in forbidden:
+                    extra_rows.append(row)
+        print(
+            f"Multi-dataset train: {len(base_rows)} primary + {len(extra_rows)} extra "
+            f"(strict zero-overlap with val/id_test/ood_test)."
+        )
+        tr_split = Dataset.from_list(base_rows + extra_rows).shuffle(seed=seed)
+
     return tr_split, val_split, id_test_raw, ood_split
 
 
@@ -189,7 +248,12 @@ def run_transformer_training(cfg: GuardrailConfig) -> dict[str, Any]:
         TrainingArguments,
     )
 
-    tr, val, id_test, ood_test = _load_binary_splits(cfg.train_dataset, cfg.ood_dataset, seed=cfg.seed)
+    tr, val, id_test, ood_test = _load_binary_splits(
+        cfg.train_dataset,
+        cfg.ood_dataset,
+        seed=cfg.seed,
+        extra_train_datasets=cfg.extra_train_datasets,
+    )
     tokenizer = AutoTokenizer.from_pretrained(cfg.model_name)
 
     def tok_fn(batch):
@@ -227,6 +291,7 @@ def run_transformer_training(cfg: GuardrailConfig) -> dict[str, Any]:
         "learning_rate": cfg.learning_rate,
         "weight_decay": cfg.weight_decay,
         "warmup_ratio": cfg.warmup_ratio,
+        "label_smoothing_factor": cfg.label_smoothing_factor,
         "bf16": cfg.bf16 and torch.cuda.is_available(),
         "fp16": cfg.fp16 and torch.cuda.is_available(),
         "eval_strategy": "epoch",

@@ -15,7 +15,8 @@ import numpy as np
 RUN_COLORS = {
     "tfidf_baseline": "#6c757d",
     "xlmr_guardrail": "#009E73",
-    "mdeberta_guardrail": "#0072B2",
+    "xlmr_guardrail_v2": "#0072B2",
+    "mdeberta_guardrail": "#CC79A7",
 }
 
 
