@@ -16,11 +16,21 @@ from prompt_guardrail.metrics import compute_pr_curve, compute_roc_curve, latenc
 from prompt_guardrail.redteam import REDTEAM_CASES
 
 
+def _ensure_class_label(ds):
+    """Ensure `label` is a ClassLabel(0='benign', 1='injection') so stratify_by_column works."""
+    from datasets import ClassLabel
+
+    feat = ds.features.get("label")
+    if not isinstance(feat, ClassLabel):
+        ds = ds.cast_column("label", ClassLabel(names=["benign", "injection"]))
+    return ds
+
+
 def _load_binary_splits(train_dataset: str, ood_dataset: str, seed: int = 42):
     from datasets import load_dataset
 
     ds = load_dataset(train_dataset)
-    train_raw = ds["train"]
+    train_raw = _ensure_class_label(ds["train"])
     if "test" in ds and len(ds["test"]) > 0:
         id_test_raw = ds["test"]
     else:
