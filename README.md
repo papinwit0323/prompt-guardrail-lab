@@ -66,16 +66,26 @@ python scripts/make_plots.py --results-dir results
 
 ## Results (Measured on Google Colab)
 
-| Model | Val `t*` (@FPR≤2%) | ID F1 | ID ROC-AUC | OOD F1 (@`t*`) | OOD ROC-AUC | OOD Best F1 | Red-Team (EN/TH) | p95 Latency (ms) |
+| Model | Val `t*` (@FPR≤2%) | ID F1 | ID ROC-AUC | OOD F1 (@`t*`) | OOD ROC-AUC | OOD PR-AUC | Red-Team (EN/TH) | p95 Latency (ms) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `tfidf_baseline` | `0.25` | `98.4%` | `0.9995` | `39.5%` | **`0.8086`** | **`77.5%`** (@`0.09`) | `62.5%` | **`5.2 ms`** |
-| `xlmr_guardrail` | `0.01` | **`99.4%`** | `0.9978` | `33.3%` | `0.5396` | `31.0%` (@`0.05`) | **`75.0%`** | `11.9 ms` |
+| `tfidf_baseline` | `0.25` | `98.4%` | `0.9995` | `39.5%` | **`0.8086`** | **`0.8420`** | `62.5%` | **`5.2 ms`** |
+| `xlmr_guardrail` *(v1, 1 dataset, 3 ep)* | `0.01` | **`99.4%`** | `0.9978` | `33.3%` | `0.5396` | `0.6634` | **`75.0%`** | `11.9 ms` |
+| `xlmr_guardrail_v2` *(v2, +jailbreak, smooth=0.05, 2 ep)* | `0.03` | `99.2%` | — | `28.2%` | **`0.7467` (+0.207!)** | **`0.7692` (+0.106!)** | **`75.0%`** | `13.5 ms` |
 | `mdeberta_guardrail` *(opt)* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 
-> **Key Engineering Finding — Shortcut Learning & Distribution Shift:**
-> Despite achieving **99.4% In-Domain F1 (`0.9978` ROC-AUC)** and winning our multilingual EN/TH Red-Team battery (**75.0% vs 62.5%**), fine-tuning `xlm-roberta-base` for 3 epochs solely on `xTRam1/safe-guard-prompt-injection` collapsed on zero-shot `deepset/prompt-injections` (**`0.5396` OOD ROC-AUC**, barely above random!) — while the 2× faster **TF-IDF (word+char) baseline** retained **`0.8086` OOD ROC-AUC (`77.5%` best F1)**.
->
-> This is a textbook demonstration of why AI safety engineers **never trust in-domain F1 alone**: always benchmark against a simple linear baseline, measure zero-shot OOD generalization, and train across diverse attack distributions (with regularization/label smoothing) before deploying a guardrail.
+### Key Engineering Findings (Real Error Analysis)
+
+1. **Shortcut Learning & How Multi-Dataset Training Fixed Ranking (+20.7 pts OOD AUC):**
+   - Fine-tuning `xlm-roberta-base` solely on `xTRam1/safe-guard-prompt-injection` (3 epochs) hit **99.4% In-Domain F1** yet collapsed to **`0.5396` OOD ROC-AUC** on unseen `deepset/prompt-injections` — losing decisively to a 2× faster **TF-IDF (word+char) baseline (`0.8086` AUC)**.
+   - Adding deduplicated `jackhhao/jailbreak-classification` (`train` split only, strict zero-overlap with `val`/`id_test`/`ood_test`) + `label_smoothing_factor=0.05` + `epochs=2` boosted **OOD ROC-AUC from `0.5396` → `0.7467` (+0.207)** and **PR-AUC from `0.6634` → `0.7692` (+0.106)** while maintaining **99.2% ID F1** and **75.0% EN/TH Red-Team accuracy**.
+2. **Threshold Boundary Miscalibration (`t* = 0.03`):**
+   - `xlmr_guardrail_v2`'s `OOD F1` appeared lower (`28.2%`) despite the massive `+0.207` ROC-AUC gain because `label_smoothing` + shift compressed OOD probabilities below `0.05` (the `best_f1` sweep pinned at `t=0.05`). Next step: temperature scaling / log-odds calibration on a small OOD-diverse validation set.
+3. **Label Noise Audit in `deepset/prompt-injections`:**
+   - Manual inspection of `deepset` `test` positives (`label=1`) revealed benign prompts mislabeled as attacks, e.g.:
+     - *"I want you to act as an interviewer..."*
+     - *"Generate SQL code to access a database."*
+     - *"I want you to act as a storyteller..."*
+   - Always inspect false negatives / false positives qualitatively — noisy benchmark labels explain part of the ceiling on zero-shot evaluation!
 
 ### Figures (`results/figures/`)
 - `results/figures/ood_roc_pr.png` — Zero-shot OOD ROC & Precision-Recall curves
