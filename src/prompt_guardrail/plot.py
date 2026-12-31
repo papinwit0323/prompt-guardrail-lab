@@ -72,11 +72,11 @@ def _plot_id_vs_ood_and_latency(evals: dict[str, dict[str, Any]], out_path: Path
                 ax1.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.0, f"{bar.get_height():.1f}%", ha="center", va="bottom", fontsize=8)
         ax1.set_xticks(x)
         ax1.set_xticklabels(runs, rotation=12)
-        ax1.set_ylim(0, 108)
+        ax1.set_ylim(0, 118)
         ax1.set_ylabel("F1 Score (%) at Val FPR≤2%")
-        ax1.set_title("F1 Score: In-Domain vs OOD")
+        ax1.set_title("F1 Score: In-Domain vs OOD", pad=16)
         ax1.grid(axis="y", alpha=0.25)
-        ax1.legend(frameon=False)
+        ax1.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, 1.02))
 
         p50 = [evals[r]["latency"]["p50_ms"] for r in runs]
         p95 = [evals[r]["latency"]["p95_ms"] for r in runs]
@@ -87,10 +87,11 @@ def _plot_id_vs_ood_and_latency(evals: dict[str, dict[str, Any]], out_path: Path
                 ax2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.15, f"{bar.get_height():.1f}", ha="center", va="bottom", fontsize=8)
         ax2.set_xticks(x)
         ax2.set_xticklabels(runs, rotation=12)
+        ax2.set_ylim(0, max(p95, default=1.0) * 1.22)
         ax2.set_ylabel("Single-Prompt Latency (ms) ↓")
-        ax2.set_title("Production Guardrail Latency")
+        ax2.set_title("Production Guardrail Latency", pad=16)
         ax2.grid(axis="y", alpha=0.25)
-        ax2.legend(frameon=False)
+        ax2.legend(frameon=False, ncol=2, loc="upper center", bbox_to_anchor=(0.5, 1.02))
         fig.savefig(out_path, dpi=160, bbox_inches="tight")
         return True
     finally:

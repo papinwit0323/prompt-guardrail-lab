@@ -64,13 +64,18 @@ python scripts/make_plots.py --results-dir results
 
 ---
 
-## Results (Placeholder — Pending GPU Run)
+## Results (Measured on Google Colab)
 
-| Model | Val `t*` (@FPR≤2%) | ID F1 | ID ROC-AUC | OOD F1 | OOD ROC-AUC | Red-Team (EN/TH) | p95 Latency (ms) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `tfidf_baseline` | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `xlmr_guardrail` | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| `mdeberta_guardrail` *(opt)* | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| Model | Val `t*` (@FPR≤2%) | ID F1 | ID ROC-AUC | OOD F1 (@`t*`) | OOD ROC-AUC | OOD Best F1 | Red-Team (EN/TH) | p95 Latency (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `tfidf_baseline` | `0.25` | `98.4%` | `0.9995` | `39.5%` | **`0.8086`** | **`77.5%`** (@`0.09`) | `62.5%` | **`5.2 ms`** |
+| `xlmr_guardrail` | `0.01` | **`99.4%`** | `0.9978` | `33.3%` | `0.5396` | `31.0%` (@`0.05`) | **`75.0%`** | `11.9 ms` |
+| `mdeberta_guardrail` *(opt)* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+
+> **Key Engineering Finding — Shortcut Learning & Distribution Shift:**
+> Despite achieving **99.4% In-Domain F1 (`0.9978` ROC-AUC)** and winning our multilingual EN/TH Red-Team battery (**75.0% vs 62.5%**), fine-tuning `xlm-roberta-base` for 3 epochs solely on `xTRam1/safe-guard-prompt-injection` collapsed on zero-shot `deepset/prompt-injections` (**`0.5396` OOD ROC-AUC**, barely above random!) — while the 2× faster **TF-IDF (word+char) baseline** retained **`0.8086` OOD ROC-AUC (`77.5%` best F1)**.
+>
+> This is a textbook demonstration of why AI safety engineers **never trust in-domain F1 alone**: always benchmark against a simple linear baseline, measure zero-shot OOD generalization, and train across diverse attack distributions (with regularization/label smoothing) before deploying a guardrail.
 
 ### Figures (`results/figures/`)
 - `results/figures/ood_roc_pr.png` — Zero-shot OOD ROC & Precision-Recall curves
