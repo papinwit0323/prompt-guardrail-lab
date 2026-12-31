@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prompt-guardrail"
+version = "0.1.0"
+description = "AI Safety Prompt-Injection & Jailbreak Guardrail lab comparing TF-IDF baseline vs xlm-roberta-base / mdeberta-v3-base with OOD evaluation, threshold tuning @ FPR<=2%, red-team battery, and p95 latency benchmarks."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6.0",
+    "matplotlib>=3.8",
+    "pandas>=2.0",
+    "pytest>=8.0",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch",
+    "transformers>=4.45",
+    "datasets>=2.18",
+    "accelerate",
+    "scikit-learn",
+    "sentencepiece",
+    "huggingface_hub",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
